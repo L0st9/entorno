@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Acceso con DNI (Demo)</title>
+  <style>
+    :root{
+      --bg:#f5f7fb; --card:#fff; --accent:#0b76d1; --muted:#6b7280; --error:#ef4444; --ok:#16a34a;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:#071029}
+    .wrap{max-width:920px;margin:48px auto;padding:18px}
+    .card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 8px 24px rgba(5,10,20,0.06)}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    h1{margin:0 0 6px;font-size:1.2rem}
+    p.lead{margin:0 0 12px;color:var(--muted)}
+    label{display:block;margin-top:10px;font-weight:600}
+    input[type="text"], input[type="password"], input[type="email"]{
+      width:100%;padding:10px;border-radius:8px;border:1px solid #e6eef7;margin-top:6px;
+    }
+    button{background:var(--accent);color:white;border:0;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .btn-ghost{background:transparent;border:1px solid #e6eef7;color:var(--muted)}
+    .small{font-size:0.9rem;color:var(--muted)}
+    .alert{padding:10px;border-radius:8px;margin-top:10px;display:none}
+    .alert.ok{background:rgba(22,163,74,0.08);color:var(--ok);border:1px solid rgba(22,163,74,0.12);display:block}
+    .alert.err{background:rgba(239,68,68,0.06);color:var(--error);border:1px solid rgba(239,68,68,0.08);display:block}
+    .hint{font-size:0.85rem;color:var(--muted);margin-top:6px}
+    @media (max-width:840px){ .grid{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="grid">
+      <!-- LOGIN -->
+      <main class="card">
+        <h1>Acceso con DNI</h1>
+        <p class="lead">Introduce tu DNI (8 dígitos + letra) y contraseña. El sistema valida la letra del DNI (modo España).</p>
+
+        <form id="loginForm" autocomplete="off" novalidate>
+          <label for="dni">DNI (8 dígitos + letra)</label>
+          <input id="dni" name="dni" type="text" placeholder="Ej: 12345678Z" maxlength="9" required aria-describedby="dniHint">
+          <div id="dniHint" class="hint">Puedes escribir con o sin letra. Si faltara, te sugerimos la letra correcta.</div>
+
+          <label for="pwd">Contraseña</label>
+          <input id="pwd" name="pwd" type="password" placeholder="Tu contraseña" required>
+
+          <div style="display:flex;gap:10px;margin-top:12px">
+            <button type="submit">Acceder</button>
+            <button id="openRegister" type="button" class="btn-ghost">Crear cuenta</button>
+          </div>
+
+          <div id="loginMsg" class="alert"></div>
+        </form>
+
+        <div style="margin-top:14px" class="small">
+          Nota: esto es un <strong>ejemplo local</strong> que usa <code>localStorage</code>. En producción debes validar DNI y credenciales en el servidor.
+        </div>
+      </main>
+
+      <!-- REGISTER -->
+      <aside class="card">
+        <h1>Registro (demo)</h1>
+        <p class="small">Crea una cuenta local usando DNI. El sistema valida la letra del DNI.</p>
+
+        <form id="regForm" novalidate>
+          <label for="name">Nombre</label>
+          <input id="name" type="text" placeholder="Tu nombre completo" required>
+
+          <label for="regDni">DNI</label>
+          <input id="regDni" type="text" placeholder="12345678Z" maxlength="9">
+
+          <label for="regPwd">Contraseña</label>
+          <input id="regPwd" type="password" placeholder="Contraseña" required>
+
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button type="submit">Crear cuenta</button>
+            <button id="clearReg" type="button" class="btn-ghost">Limpiar</button>
+          </div>
+
+          <div id="regMsg" class="alert"></div>
+        </form>
+
+        <div style="margin-top:12px" class="small">
+          Ejemplo: DNI correcto = 8 dígitos + letra calculada con la tabla de control.
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* ===== Validación de DNI (España) =====
+       Fórmula: la letra se obtiene con:
+       letras = "TRWAGMYFPDXBNJZSQVHLCKE"
+       letra = letras[numero % 23]
+       Aceptamos entrada con o sin letra; si el usuario escribe sin letra, sugerimos la letra correcta.
+    */
+    const controlLetters = "TRWAGMYFPDXBNJZSQVHLCKE";
+
+    function cleanDNI(value){
+      // quitar espacios y guiones, devolver en mayúsculas
+      return value.replace(/[\s-]/g, '').toUpperCase();
+    }
+
+    function dniParts(value){
+      // devuelve {number: '12345678', letter: 'Z' | ''} o null si no encaja
+      const v = cleanDNI(value);
+      // puede venir con 8 dígitos y letra, o solo 8 dígitos
+      const match = v.match(/^(\d{7,8})([A-Z])?$/i);
+      if(!match) return null;
+      // si tiene 7 dígitos lo rechazamos — asumimos 8 dígitos mínimo
+      const num = match[1].padStart(8, '0'); // asegurar 8 cifras si el usuario pone 7 (poco común)
+      const letter = match[2] || '';
+      return { number: num, letter };
+    }
+
+    function expectedDNILetter(numberStr){
+      // numberStr debe ser cadena de dígitos (8), convertir a entero y módulo 23
+      // Usamos BigInt por seguridad si hay números grandes (aunque aquí 8 dígitos es seguro).
+      const n = BigInt(numberStr);
+      const idx = Number(n % 23n); // convertir a Number es seguro aquí
+      return controlLetters[idx];
+    }
+
+    // --------- Manejo Login ----------
+    const loginForm = document.getElementById('loginForm');
+    const dniInput = document.getElementById('dni');
+    const pwdInput = document.getElementById('pwd');
+    const loginMsg = document.getElementById('loginMsg');
+
+    function show(msgEl, text, type='ok'){
+      msgEl.className = 'alert ' + (type === 'ok' ? 'ok' : 'err');
+      msgEl.textContent = text;
+      msgEl.style.display = 'block';
+    }
+    function
